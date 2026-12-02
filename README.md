@@ -290,12 +290,12 @@ This allows the evaluation workflow to validate answers against retrieved eviden
 
 The system uses separate retrieval and answer evaluation stages.
 
-## Retrieval evaluation**
+## Retrieval evaluation
 
 - **Context relevancy:** Are the retrieved documents relevant to the question?
 - **Context sufficiency:** Is the evidence sufficient to answer the question?
 
-## Answer evaluation**
+## Answer evaluation
 
 - **Faithfulness:** Are generated claims supported by the retrieved evidence?
 - **Citation validation:** Do cited chunk identifiers exist in the collected evidence?

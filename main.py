@@ -5,9 +5,12 @@ import asyncio
 import sys
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from langchain.agents.middleware import ToolCallLimitMiddleware
+from deep_agent_rag.guardrails.input_guardrail import input_guardrail
 
 from dotenv import load_dotenv
 from uuid import uuid4
+from langchain.agents.middleware import PIIMiddleware
 
 from deepagents import create_deep_agent
 from deepagents.backends import (
@@ -42,6 +45,7 @@ from deep_agent_rag.agents.prompts import (
 from langgraph.types import Command
 from deep_agent_rag.orchestration.checkpoint import create_sqlite_checkpointer
 from langchain_core.tools import StructuredTool
+from langchain.agents.middleware import ModelFallbackMiddleware
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -61,6 +65,14 @@ MODEL = ChatGoogleGenerativeAI(
     model=os.getenv("MODEL_NAME", "gemini-3.5-flash-lite"),
     vertexai=False,
     max_retries=2,
+    timeout=30,
+    rate_limiter=rate_limiter,
+)
+
+FALLBACK_MODEL = ChatGoogleGenerativeAI(
+    model=os.getenv("FALLBACK_MODEL_NAME", "gemini-2.5-flash"),
+    vertexai=False,
+    max_retries=1,
     timeout=30,
     rate_limiter=rate_limiter,
 )
@@ -263,9 +275,25 @@ agent = create_deep_agent(
     ],
 
     subagents=[research_subagent],
-
+# Redaction can change the information available to your agent and downstream tools.
+# For example, if an authorized support-ticket tool requires the original email address, we will need a separate secure mechanism to pass it rather than relying on the redacted conversation.
     middleware=[
+        input_guardrail,
         TodoListMiddleware(),
+        ToolCallLimitMiddleware(
+            run_limit=10,
+            exit_behavior="end",
+        ),
+        ModelFallbackMiddleware(
+        FALLBACK_MODEL,
+        ),
+        PIIMiddleware(
+        "email",
+        strategy="redact", # it will hide the email
+        apply_to_input=True, # 	User messages before the LLM processes them
+        apply_to_output=True, # 	Generated AI messages
+        apply_to_tool_results=True, # Tool responses added to the agent conversation
+        ),
         HumanInTheLoopMiddleware(
             interrupt_on={
                 "create_support_ticket": {
